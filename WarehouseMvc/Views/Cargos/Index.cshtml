@@ -1,0 +1,51 @@
+﻿@model IEnumerable<WarehouseMvc.Models.Cargo>
+@{
+    ViewData["Title"] = "貨物管理";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="mb-0">貨物管理</h2>
+    <a asp-action="Create" class="btn btn-success">貨物新增</a>
+</div>
+<p class="text-muted">重量等級決定哪台 AGV 搬得動；放在儲位上的貨物會轉成 PDDL 的 <code>(stored ?c ?n)</code>。</p>
+
+<table class="table table-striped align-middle">
+    <thead>
+        <tr>
+            <th>@Html.DisplayNameFor(m => m.CargoId)</th>
+            <th>@Html.DisplayNameFor(m => m.WeightClass)</th>
+            <th>@Html.DisplayNameFor(m => m.Description)</th>
+            <th>@Html.DisplayNameFor(m => m.CurrentNodeId)</th>
+            <th>@Html.DisplayNameFor(m => m.HeldByDeviceId)</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model)
+        {
+            <tr>
+                <td><code>@item.CargoId</code></td>
+                <td>
+                    <span class="badge @(item.WeightClass == "heavy" ? "bg-danger" : "bg-info text-dark")">@item.WeightClass</span>
+                </td>
+                <td>@item.Description</td>
+                <td>@(item.CurrentNode is null ? "—" : $"{item.CurrentNodeId}（{item.CurrentNode.Label}）")</td>
+                <td>
+                    @if (item.HeldByDeviceId is not null)
+                    {
+                        <span class="badge bg-warning text-dark">🚚 @item.HeldByDeviceId</span>
+                    }
+                    else
+                    {
+                        <span class="text-muted">—</span>
+                    }
+                </td>
+                <td class="text-end">
+                    <a asp-action="Edit" asp-route-id="@item.CargoId" class="btn btn-sm btn-primary">編輯</a>
+                    <a asp-action="Delete" asp-route-id="@item.CargoId" class="btn btn-sm btn-danger"
+                       onclick="return confirm('確定要刪除貨物 @item.CargoId 嗎？');">刪除</a>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

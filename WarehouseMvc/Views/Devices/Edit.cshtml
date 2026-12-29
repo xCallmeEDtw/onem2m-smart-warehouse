@@ -1,0 +1,29 @@
+﻿@model WarehouseMvc.Models.Device
+@{
+    ViewData["Title"] = "設備編輯";
+}
+
+<h2>設備編輯</h2>
+
+<form asp-action="Edit" method="post" class="col-md-6">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    @* 設備代號是主索引鍵、不開放修改 *@
+    <input type="hidden" asp-for="DeviceId" />
+    <div class="mb-3">
+        <label class="form-label">設備代號</label>
+        <input class="form-control" value="@Model.DeviceId" disabled />
+    </div>
+    <partial name="_DeviceFields" model="Model" />
+
+    <button type="submit" class="btn btn-primary">修改</button>
+    <a asp-action="Index" class="btn btn-secondary">返回列表</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        function toggleAgv() { $('.agv-only').toggle($('#kindSelect').val() === 'AGV'); }
+        $('#kindSelect').on('change', toggleAgv); toggleAgv();
+    </script>
+}

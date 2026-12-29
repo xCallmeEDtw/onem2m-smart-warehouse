@@ -1,0 +1,62 @@
+﻿@model IEnumerable<WarehouseMvc.Models.Device>
+@{
+    ViewData["Title"] = "設備管理";
+    string StatusBadge(string s) => s switch
+    {
+        "idle" => "bg-success", "busy" => "bg-warning text-dark",
+        "error" => "bg-danger", _ => "bg-secondary"
+    };
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="mb-0">設備管理</h2>
+    <a asp-action="Create" class="btn btn-success">設備新增</a>
+</div>
+<p class="text-muted">每台設備對應 MN-CSE 上的一個 oneM2M AE。AGV 的載重等級會轉成 PDDL 的 <code>(can-carry ?r ?c)</code>。</p>
+
+<table class="table table-striped align-middle">
+    <thead>
+        <tr>
+            <th>@Html.DisplayNameFor(m => m.DeviceId)</th>
+            <th>@Html.DisplayNameFor(m => m.Kind)</th>
+            <th>@Html.DisplayNameFor(m => m.AeName)</th>
+            <th>@Html.DisplayNameFor(m => m.Capability)</th>
+            <th>@Html.DisplayNameFor(m => m.Battery)</th>
+            <th>@Html.DisplayNameFor(m => m.CurrentNodeId)</th>
+            <th>@Html.DisplayNameFor(m => m.Status)</th>
+            <th>@Html.DisplayNameFor(m => m.LastSeen)</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model)
+        {
+            <tr>
+                <td><code>@item.DeviceId</code></td>
+                <td>@item.Kind</td>
+                <td class="small">@item.AeName</td>
+                <td>@(item.Capability ?? "—")</td>
+                <td style="min-width:110px">
+                    @if (item.Battery is int b)
+                    {
+                        <div class="progress" style="height:18px">
+                            <div class="progress-bar @(b < 30 ? "bg-danger" : "bg-success")" style="width:@b%">@b%</div>
+                        </div>
+                    }
+                    else
+                    {
+                        <span class="text-muted">—</span>
+                    }
+                </td>
+                <td>@(item.CurrentNode is null ? "—" : $"{item.CurrentNodeId}（{item.CurrentNode.Label}）")</td>
+                <td><span class="badge @StatusBadge(item.Status)">@item.Status</span></td>
+                <td class="small">@(item.LastSeen?.ToString("MM/dd HH:mm:ss") ?? "—")</td>
+                <td class="text-end">
+                    <a asp-action="Edit" asp-route-id="@item.DeviceId" class="btn btn-sm btn-primary">編輯</a>
+                    <a asp-action="Delete" asp-route-id="@item.DeviceId" class="btn btn-sm btn-danger"
+                       onclick="return confirm('確定要刪除設備 @item.DeviceId 嗎？');">刪除</a>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

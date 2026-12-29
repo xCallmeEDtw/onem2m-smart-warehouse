@@ -1,0 +1,282 @@
+﻿@{
+    ViewData["Title"] = "控制台";
+    var nodes = (List<Node>)ViewBag.Nodes;
+    var agvs = (List<Device>)ViewBag.Agvs;
+    var cargos = (List<Cargo>)ViewBag.Cargos;
+    var placeNodes = nodes.Where(n => n.NodeType is "dock" or "slot").ToList();   // 貨物可放的位置
+    var blockable = nodes.Where(n => n.NodeType is "aisle" or "hub").ToList();    // 可放障礙的位置
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="mb-0">控制台</h2>
+    <span class="small text-muted" id="syncInfo">同步狀態讀取中…</span>
+</div>
+<p class="text-muted mb-3">即時地圖每秒更新（資料來源：背景服務定期從 oneM2M 同步）。手動控制的指令一樣寫入 AGV 的 <code>cnt_command</code>，但<strong>不經 PDDL 規劃</strong>，可用來對照「人工下指令」與「規劃器」的差別。</p>
+
+<div id="runningBanner" class="alert alert-warning d-none"></div>
+
+@* ---------- 即時地圖 ---------- *@
+<div class="card mb-3">
+    <div class="card-header d-flex justify-content-between">
+        <span>即時倉儲地圖</span>
+        <span class="small text-muted">點地圖上的 AGV 可選取</span>
+    </div>
+    <div class="card-body overflow-auto">
+        <svg id="map" width="900" height="300" style="font-family:sans-serif"></svg>
+    </div>
+</div>
+
+<div class="row g-3">
+    @* ---------- 手動控制 ---------- *@
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-header">手動控制（經 oneM2M，不經規劃）</div>
+            <div class="card-body">
+                @Html.AntiForgeryToken()
+                <div class="mb-2">
+                    <label class="form-label small mb-1">選擇 AGV</label>
+                    <select id="agvSelect" class="form-select">
+                        @foreach (var a in agvs)
+                        {
+                            <option value="@a.DeviceId">@a.DeviceId（@a.Capability）</option>
+                        }
+                    </select>
+                </div>
+                <div id="agvInfo" class="small text-muted mb-2">—</div>
+                <div class="small mb-1">移動到相鄰節點：</div>
+                <div id="moveButtons" class="mb-2"></div>
+                <div class="mb-2">
+                    <button class="btn btn-outline-primary btn-sm" id="btnPick">取貨</button>
+                    <button class="btn btn-outline-primary btn-sm" id="btnDrop">放貨</button>
+                    <button class="btn btn-outline-success btn-sm" id="btnCharge">充電</button>
+                </div>
+                <div id="cmdResult" class="small"></div>
+                <hr />
+                <div class="small text-muted">
+                    試試看：讓 light02 去搬 pallet9（重型），或把車開進另一台車的位置，設備端會拒絕。
+                    同樣的目標交給「調度任務」，規劃器一開始就不會產生這種步驟。
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @* ---------- 場景設定 ---------- *@
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-header">場景設定（初始狀態）</div>
+            <div class="card-body">
+                <div class="mb-2">
+                    <span class="small me-1">快速情境：</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary preset mb-1" data-preset="default">① 預設</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary preset mb-1" data-preset="lowbatt">② heavy01 低電量 20%</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary preset mb-1" data-preset="critical">③ heavy01 電量臨界 34%</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary preset mb-1" data-preset="lightlow">④ light02 低電量 25%</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary preset mb-1" data-preset="full">⑤ s3、s4 已滿</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary preset mb-1" data-preset="swap">⑥ 交換準備（box2@s3、pallet9@s4）</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary preset mb-1" data-preset="facing">⑦ 兩車堵在走道</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary preset mb-1" data-preset="entrance">⑧ 入口 a1 阻塞</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary preset mb-1" data-preset="blocked">⑨ 走道 a4 阻塞</button>
+                </div>
+                <form asp-action="ApplyScenario" method="post" id="scenarioForm">
+                    <table class="table table-sm align-middle mb-2">
+                        <thead><tr><th>AGV</th><th>起始位置</th><th style="width:120px">電量 %</th></tr></thead>
+                        <tbody>
+                            @foreach (var a in agvs)
+                            {
+                                <tr>
+                                    <td><code>@a.DeviceId</code></td>
+                                    <td>
+                                        <select name="agvNode_@a.DeviceId" class="form-select form-select-sm">
+                                            @foreach (var n in nodes)
+                                            {
+                                                <option value="@n.NodeId" selected="@(n.NodeId == a.CurrentNodeId)">@n.NodeId（@n.Label）</option>
+                                            }
+                                        </select>
+                                    </td>
+                                    <td><input name="agvBattery_@a.DeviceId" type="number" min="0" max="100" value="@(a.Battery ?? 100)" class="form-control form-control-sm" /></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <table class="table table-sm align-middle mb-2">
+                        <thead><tr><th>貨物</th><th>重量</th><th>起始位置</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in cargos)
+                            {
+                                var cur = c.CurrentNodeId ?? "d";
+                                <tr>
+                                    <td><code>@c.CargoId</code></td>
+                                    <td>@c.WeightClass</td>
+                                    <td>
+                                        <select name="cargoNode_@c.CargoId" class="form-select form-select-sm">
+                                            @foreach (var n in placeNodes)
+                                            {
+                                                <option value="@n.NodeId" selected="@(n.NodeId == cur)">@n.NodeId（@n.Label）</option>
+                                            }
+                                            <option value="">（不放入場景）</option>
+                                        </select>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <div class="mb-3">
+                        <span class="small me-2">障礙物：</span>
+                        @foreach (var n in blockable)
+                        {
+                            <label class="form-check form-check-inline small mb-0">
+                                <input type="checkbox" class="form-check-input" name="blocked" value="@n.NodeId" checked="@n.IsBlocked" /> @n.NodeId
+                            </label>
+                        }
+                    </div>
+                    <button type="submit" class="btn btn-primary">套用場景到模擬器</button>
+                </form>
+                <form asp-action="Reset" method="post" class="mt-2 d-flex align-items-center gap-3"
+                      onsubmit="return confirm('確定要把模擬器重置為預設場景嗎？');">
+                    <button type="submit" class="btn btn-outline-danger">重置為預設場景</button>
+                    <label class="form-check small mb-0">
+                        <input type="checkbox" class="form-check-input" name="clearTasks" value="true" /> 同時清除所有任務與事件紀錄
+                    </label>
+                </form>
+                <div class="small text-muted mt-2">AGV 台數與走道拓撲由 <code>python/warehouse_config.json</code> 決定（每台 AGV 對應一個 oneM2M AE）；位置、電量、貨物、障礙可在此調整。</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    const CELL_X = 105, CELL_Y = 170, PAD_X = 60, PAD_Y = 70;
+    const typeColor = { dock: '#0d6efd', hub: '#6c757d', aisle: '#adb5bd', slot: '#8b5a2b', charger: '#fd7e14' };
+    const agvColor = ['#ff9628', '#3caaff', '#aa6eff', '#50d296'];
+    let state = null, busy = false;
+    const $sel = $('#agvSelect');
+
+    const px = n => PAD_X + n.x * CELL_X;
+    const py = n => PAD_Y + n.y * CELL_Y;
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+    function draw() {
+        if (!state) return;
+        const byId = Object.fromEntries(state.nodes.map(n => [n.id, n]));
+        const maxX = Math.max(...state.nodes.map(n => n.x)), maxY = Math.max(...state.nodes.map(n => n.y));
+        const svg = document.getElementById('map');
+        svg.setAttribute('width', PAD_X * 2 + maxX * CELL_X);
+        svg.setAttribute('height', PAD_Y * 2 + maxY * CELL_Y);
+        let h = '';
+        for (const e of state.edges) {
+            const a = byId[e.from], b = byId[e.to];
+            if (a && b) h += `<line x1="${px(a)}" y1="${py(a)}" x2="${px(b)}" y2="${py(b)}" stroke="#ced4da" stroke-width="14" stroke-linecap="round"/>`;
+        }
+        for (const n of state.nodes) {
+            const x = px(n), y = py(n);
+            if (n.type === 'slot') h += `<rect x="${x - 34}" y="${y - 30}" width="68" height="60" rx="6" fill="${typeColor.slot}"/>`;
+            else if (n.type === 'dock') h += `<rect x="${x - 38}" y="${y - 38}" width="76" height="76" rx="8" fill="${typeColor.dock}" opacity="0.85"/>`;
+            else h += `<circle cx="${x}" cy="${y}" r="${n.type === 'aisle' ? 10 : 24}" fill="${typeColor[n.type] || '#999'}"/>`;
+            h += `<text x="${x}" y="${y + (n.type === 'slot' ? -38 : 50)}" text-anchor="middle" font-size="12" fill="#555">${esc(n.id)} ${esc(n.label)}</text>`;
+            if (n.blocked) h += `<text x="${x}" y="${y + 9}" text-anchor="middle" font-size="26">⛔</text>`;
+        }
+        // 地上的貨物
+        const onNode = {};
+        for (const c of state.cargos) if (c.node) (onNode[c.node] ??= []).push(c);
+        for (const [nid, list] of Object.entries(onNode)) {
+            const n = byId[nid]; if (!n) continue;
+            list.forEach((c, i) => {
+                const x = px(n) + (i - (list.length - 1) / 2) * 26, y = py(n) + (n.type === 'dock' ? 18 : 0);
+                h += `<rect x="${x - 10}" y="${y - 10}" width="20" height="20" rx="3" fill="${c.weight === 'heavy' ? '#963c32' : '#deb887'}" stroke="#5a3a1a"/>`;
+                h += `<text x="${x}" y="${y + 24}" text-anchor="middle" font-size="10" fill="#333">${esc(c.id)}</text>`;
+            });
+        }
+        // AGV
+        state.agvs.forEach((a, i) => {
+            const n = byId[a.node]; if (!n) return;
+            const x = px(n), y = py(n), sel = a.id === $sel.val();
+            h += `<g class="agv" data-id="${esc(a.id)}" style="cursor:pointer">`;
+            if (sel) h += `<circle cx="${x}" cy="${y}" r="34" fill="none" stroke="#212529" stroke-width="3" stroke-dasharray="6 4"/>`;
+            h += `<rect x="${x - 26}" y="${y - 18}" width="52" height="36" rx="8" fill="${agvColor[i % 4]}" stroke="#222" stroke-width="2"/>`;
+            if (a.holding) h += `<rect x="${x - 9}" y="${y - 9}" width="18" height="18" rx="3" fill="#deb887" stroke="#5a3a1a"/>`;
+            h += `<text x="${x}" y="${y - 26}" text-anchor="middle" font-size="13" font-weight="bold" fill="${agvColor[i % 4]}">${esc(a.id)}</text>`;
+            const b = a.battery ?? 0;
+            h += `<rect x="${x - 24}" y="${y + 22}" width="48" height="6" rx="2" fill="#ddd"/><rect x="${x - 24}" y="${y + 22}" width="${48 * b / 100}" height="6" rx="2" fill="${b < 30 ? '#dc3545' : '#28a745'}"/>`;
+            h += `</g>`;
+        });
+        svg.innerHTML = h;
+        svg.querySelectorAll('.agv').forEach(g => g.addEventListener('click', () => { $sel.val(g.dataset.id); render(); }));
+    }
+
+    function renderPanel() {
+        if (!state) return;
+        const a = state.agvs.find(x => x.id === $sel.val());
+        const $mb = $('#moveButtons').empty();
+        if (!a) { $('#agvInfo').text('—'); return; }
+        $('#agvInfo').html(`位置 <b>${esc(a.node)}</b> · 電量 ${a.battery ?? '—'}% · ${esc(a.status)} · 載貨 ${esc(a.holding || '—')}`);
+        const nbrs = state.edges.filter(e => e.from === a.node || e.to === a.node).map(e => e.from === a.node ? e.to : e.from).sort();
+        for (const n of nbrs) $mb.append($(`<button class="btn btn-sm btn-outline-dark me-1 mb-1">→ ${esc(n)}</button>`).on('click', () => send('move', n)));
+        const here = state.cargos.filter(c => c.node === a.node);
+        $('#btnPick').prop('disabled', busy || !!a.holding || here.length === 0).data('target', here[0]?.id);
+        $('#btnDrop').prop('disabled', busy || !a.holding).data('target', a.holding);
+        $('#btnCharge').prop('disabled', busy);
+        $mb.find('button').prop('disabled', busy);
+    }
+
+    function render() { draw(); renderPanel(); }
+
+    function send(action, target) {
+        busy = true; renderPanel();
+        $('#cmdResult').html('<span class="text-muted">已寫入 cnt_command，等待 AGV 回報…</span>');
+        const fd = new FormData();
+        fd.append('agv', $sel.val()); fd.append('action', action); if (target) fd.append('target', target);
+        fd.append('__RequestVerificationToken', $('input[name="__RequestVerificationToken"]').first().val());
+        fetch('@Url.Action("Command")', { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(d => $('#cmdResult').html(`<span class="${d.ok ? 'text-success' : 'text-danger'}">${d.ok ? '✔' : '✘'} ${esc(d.message)}</span>`))
+            .catch(e => $('#cmdResult').html(`<span class="text-danger">✘ ${esc(e)}</span>`))
+            .finally(() => { busy = false; poll(); });
+    }
+
+    $('#btnPick').on('click', function () { send('pick', $(this).data('target')); });
+    $('#btnDrop').on('click', function () { send('drop', $(this).data('target')); });
+    $('#btnCharge').on('click', () => send('charge'));
+    $sel.on('change', render);
+
+    function poll() {
+        fetch('@Url.Action("State")').then(r => r.json()).then(d => {
+            state = d; render();
+            const s = d.sync;
+            $('#syncInfo').html(s.at ? `${s.ok ? '🟢' : '🔴'} oneM2M 自動同步 ${esc(s.at)}${s.ok ? '' : '：' + esc(s.message)}` : '尚未同步');
+            $('#runningBanner').toggleClass('d-none', !d.running)
+                .html(d.running ? `任務 <a href="@Url.Action("Details", "Tasks")/${d.running.taskId}">#${d.running.taskId}「${esc(d.running.instruction)}」</a> 執行中，手動控制暫停使用` : '');
+        }).catch(() => $('#syncInfo').text('🔴 讀取狀態失敗'));
+    }
+    poll();
+    setInterval(poll, 1000);
+
+    // ---------- 快速情境：只改表單，按「套用」才送出 ----------
+    const D = { box1: 'd', box2: 'd', pallet9: 'd', crate0: 's1' };
+    const presets = {
+        default:  { agv: { heavy01: ['a2', 80], light02: ['h1', 90] }, cargo: D, blocked: [] },
+        lowbatt:  { agv: { heavy01: ['a2', 20], light02: ['h1', 90] }, cargo: D, blocked: [] },
+        critical: { agv: { heavy01: ['a2', 34], light02: ['h1', 90] }, cargo: D, blocked: [] },
+        lightlow: { agv: { heavy01: ['a2', 80], light02: ['h1', 25] }, cargo: D, blocked: [] },
+        full:     { agv: { heavy01: ['a2', 80], light02: ['h1', 90] },
+                    cargo: { box1: 'd', box2: 's3', pallet9: 's4', crate0: 's1' }, blocked: [] },
+        swap:     { agv: { heavy01: ['a2', 80], light02: ['h1', 90] },
+                    cargo: { box1: 'd', box2: 's3', pallet9: 's4', crate0: 's1' }, blocked: [] },
+        facing:   { agv: { heavy01: ['a4', 80], light02: ['a1', 90] }, cargo: D, blocked: [] },
+        entrance: { agv: { heavy01: ['a2', 80], light02: ['h1', 90] }, cargo: D, blocked: ['a1'] },
+        blocked:  { agv: { heavy01: ['a2', 80], light02: ['h1', 90] }, cargo: D, blocked: ['a4'] }
+    };
+    $('.preset').on('click', function () {
+        const p = presets[$(this).data('preset')];
+        for (const [id, [node, batt]] of Object.entries(p.agv)) {
+            $(`[name="agvNode_${id}"]`).val(node); $(`[name="agvBattery_${id}"]`).val(batt);
+        }
+        for (const [id, node] of Object.entries(p.cargo)) $(`[name="cargoNode_${id}"]`).val(node);
+        $('input[name="blocked"]').each(function () { this.checked = p.blocked.includes(this.value); });
+        $('#scenarioForm').addClass('border border-primary rounded p-2');
+        setTimeout(() => $('#scenarioForm').removeClass('border border-primary rounded p-2'), 1200);
+    });
+})();
+</script>
+}

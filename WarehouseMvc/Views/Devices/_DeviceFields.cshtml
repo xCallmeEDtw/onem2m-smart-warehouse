@@ -1,0 +1,38 @@
+﻿@model WarehouseMvc.Models.Device
+@* 新增與編輯共用的欄位（Partial View） *@
+<div class="mb-3">
+    <label asp-for="AeName" class="form-label"></label>
+    <input asp-for="AeName" class="form-control" placeholder="例：AE_AGV_Light03" />
+    <span asp-validation-for="AeName" class="text-danger"></span>
+</div>
+<div class="mb-3">
+    <label asp-for="Kind" class="form-label"></label>
+    <select asp-for="Kind" asp-items="ViewBag.Kinds" class="form-select" id="kindSelect"></select>
+    <span asp-validation-for="Kind" class="text-danger"></span>
+</div>
+<div class="agv-only">
+    <div class="mb-3">
+        <label asp-for="Capability" class="form-label"></label>
+        <select asp-for="Capability" asp-items="ViewBag.Capabilities" class="form-select">
+            <option value="">（請選擇）</option>
+        </select>
+        <span asp-validation-for="Capability" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Battery" class="form-label"></label>
+        <input asp-for="Battery" class="form-control" />
+        <span asp-validation-for="Battery" class="text-danger"></span>
+    </div>
+</div>
+<div class="mb-3">
+    <label asp-for="CurrentNodeId" class="form-label"></label>
+    <select asp-for="CurrentNodeId" asp-items="ViewBag.Nodes" class="form-select">
+        <option value="">（無）</option>
+    </select>
+    <span asp-validation-for="CurrentNodeId" class="text-danger"></span>
+</div>
+<div class="mb-3">
+    <label asp-for="ResourcePath" class="form-label"></label>
+    <input asp-for="ResourcePath" class="form-control" placeholder="留空則自動產生 /id-mn/cse-mn/AE名稱" />
+    <span asp-validation-for="ResourcePath" class="text-danger"></span>
+</div>

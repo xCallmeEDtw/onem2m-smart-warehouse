@@ -1,0 +1,166 @@
+﻿@model WarehouseMvc.Models.DispatchTask
+@{
+    ViewData["Title"] = $"任務 #{Model.TaskId}";
+    var plans = Model.Plans.OrderByDescending(p => p.Attempt).ToList();
+    var latest = plans.FirstOrDefault();
+    string StepBadge(string st) => st switch
+    {
+        StepStatuses.Done => "bg-success", StepStatuses.Sent => "bg-warning text-dark",
+        StepStatuses.Failed => "bg-danger", StepStatuses.Aborted => "bg-secondary",
+        _ => "bg-light text-dark border"
+    };
+    bool executing = Model.Status == TaskStatuses.Executing;
+    string StepIcon(string a) => a switch
+    {
+        "move" or "move-low" => "➡️", "pick" => "⬆️📦", "pick-from-slot" => "🔄📦", "drop" => "⬇️📦", "charge" => "🔋", _ => "•"
+    };
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="mb-0">任務 #@Model.TaskId
+        <span class="badge @TaskStatuses.Badge(Model.Status) fs-6 align-middle">@TaskStatuses.Label(Model.Status)</span>
+    </h2>
+    <div>
+        @if (Model.Status == TaskStatuses.Planned)
+        {
+            <form asp-action="Execute" asp-route-id="@Model.TaskId" method="post" class="d-inline">
+                <button type="submit" class="btn btn-success">▶ 開始執行</button>
+            </form>
+        }
+        @if (Model.Status == TaskStatuses.Executing)
+        {
+            <form asp-action="Stop" asp-route-id="@Model.TaskId" method="post" class="d-inline">
+                <button type="submit" class="btn btn-danger">■ 停止執行</button>
+            </form>
+        }
+        @if (!string.IsNullOrEmpty(Model.GoalPddl) && Model.Status != TaskStatuses.Executing)
+        {
+            <form asp-action="Replan" asp-route-id="@Model.TaskId" method="post" class="d-inline"
+                  onsubmit="this.querySelector('button').disabled=true;">
+                <button type="submit" class="btn btn-outline-primary">以最新狀態重新規劃</button>
+            </form>
+        }
+        <a asp-action="Index" class="btn btn-secondary">返回列表</a>
+    </div>
+</div>
+
+@* ---------- 任務摘要 ---------- *@
+<div class="card mb-3">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-2">自然語言指令</dt>
+            <dd class="col-sm-10 fs-5">@Model.Instruction</dd>
+            <dt class="col-sm-2">PDDL Goal</dt>
+            <dd class="col-sm-10"><code>@(Model.GoalPddl ?? "（無）")</code></dd>
+            <dt class="col-sm-2">結果</dt>
+            <dd class="col-sm-10">@(Model.ResultMessage ?? "—")</dd>
+            <dt class="col-sm-2">建立 / 完成</dt>
+            <dd class="col-sm-10">@Model.CreatedAt.ToString("yyyy/MM/dd HH:mm:ss") / @(Model.FinishedAt?.ToString("HH:mm:ss") ?? "—")</dd>
+        </dl>
+    </div>
+</div>
+
+@if (latest is not null)
+{
+    @* ---------- 各階段耗時 ---------- *@
+    <div class="row g-3 mb-3">
+        <div class="col-md-3"><div class="card text-center"><div class="card-body">
+            <div class="text-muted small">狀態同步（oneM2M）</div><div class="fs-4">@(latest.SyncMs?.ToString() ?? "—") ms</div>
+        </div></div></div>
+        <div class="col-md-3"><div class="card text-center"><div class="card-body">
+            <div class="text-muted small">LLM 轉譯 Goal</div><div class="fs-4">@(latest.LlmMs?.ToString() ?? "—") ms</div>
+        </div></div></div>
+        <div class="col-md-3"><div class="card text-center"><div class="card-body">
+            <div class="text-muted small">PDDL 求解</div><div class="fs-4">@(latest.PlanMs?.ToString() ?? "—") ms</div>
+        </div></div></div>
+        <div class="col-md-3"><div class="card text-center"><div class="card-body">
+            <div class="text-muted small">求解結果（第 @latest.Attempt 次）</div>
+            <div class="fs-4 @(latest.IsSolvable ? "text-success" : "text-danger")">@latest.PlannerStatus</div>
+        </div></div></div>
+    </div>
+
+    @* ---------- 計畫步驟 ---------- *@
+    <h4>計畫步驟（共 @latest.Steps.Count 步）</h4>
+    @if (latest.Steps.Count > 0 && (executing || latest.Steps.Any(x => x.Status != StepStatuses.Pending)))
+    {
+        int done = latest.Steps.Count(x => x.Status == StepStatuses.Done);
+        int pct = done * 100 / latest.Steps.Count;
+        <div class="progress mb-2" style="height:22px">
+            <div class="progress-bar @(executing ? "progress-bar-striped progress-bar-animated" : "")" style="width:@pct%">@done / @latest.Steps.Count</div>
+        </div>
+    }
+    @if (latest.Steps.Count == 0)
+    {
+        <p class="text-muted">無步驟。</p>
+    }
+    else
+    {
+        <table class="table table-sm table-striped align-middle">
+            <thead>
+                <tr><th>#</th><th>動作</th><th>執行設備</th><th>參數</th><th>狀態</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var s in latest.Steps.OrderBy(s => s.Seq))
+                {
+                    <tr>
+                        <td>@s.Seq</td>
+                        <td>@StepIcon(s.ActionName) <code>@s.ActionName</code></td>
+                        <td>@(s.DeviceId ?? "—")</td>
+                        <td><code>@s.Args</code></td>
+                        <td>
+                            <span class="badge @StepBadge(s.Status)">@s.Status</span>
+                            @if (s.ErrorMessage is not null)
+                            {
+                                <div class="small text-danger">@s.ErrorMessage</div>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    @* ---------- PDDL Problem（可展開） ---------- *@
+    <p>
+        <a class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" href="#problemPddl">顯示 / 隱藏 PDDL Problem</a>
+    </p>
+    <div class="collapse" id="problemPddl">
+        <pre class="bg-light border p-3 small" style="max-height:400px;overflow:auto">@latest.ProblemPddl</pre>
+    </div>
+
+    @if (plans.Count > 1)
+    {
+        <h5 class="mt-3">規劃歷程</h5>
+        <ul class="small">
+            @foreach (var p in plans)
+            {
+                <li>第 @p.Attempt 次：@p.PlannerStatus，@p.Steps.Count 步，@p.CreatedAt.ToString("HH:mm:ss")</li>
+            }
+        </ul>
+    }
+}
+
+@* ---------- 事件紀錄 ---------- *@
+@if (Model.EventLogs.Any())
+{
+    <h4 class="mt-3">事件紀錄</h4>
+    <ul class="list-group mb-3">
+        @foreach (var e in Model.EventLogs.OrderBy(e => e.EventId))
+        {
+            <li class="list-group-item small">
+                <span class="badge @(e.EventType == EventTypes.Intercept ? "bg-danger" : "bg-secondary")">@e.EventType</span>
+                @e.CreatedAt.ToString("HH:mm:ss") — @e.Message
+            </li>
+        }
+    </ul>
+}
+
+@section Scripts {
+    @if (executing)
+    {
+        <script>
+            // 執行中：每秒重新整理，即時看到步驟進度
+            setTimeout(function () { location.reload(); }, 1000);
+        </script>
+    }
+}

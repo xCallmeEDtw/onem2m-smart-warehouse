@@ -1,0 +1,65 @@
+﻿@model WarehouseMvc.Models.DispatchTask
+@{
+    ViewData["Title"] = "下達新任務";
+    var examples = new[]
+    {
+        "把 box1 放到 s3",
+        "box1 放 s3，重棧板 pallet9 放 s4",
+        "heavy01 去充電，然後停在充電站",
+        "把 box2 放到 s1",
+        "light02 把 pallet9 搬到 s2",
+        "幫我泡一杯咖啡"
+    };
+}
+
+<h2>下達新任務</h2>
+<p class="text-muted">用中文描述要做的事，系統會用 LLM 轉成 PDDL Goal，再交給規劃器求出安全的執行步驟。</p>
+
+<form asp-action="Create" method="post" id="taskForm" class="col-lg-8">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    <div class="mb-3">
+        <label asp-for="Instruction" class="form-label fw-bold"></label>
+        <textarea asp-for="Instruction" class="form-control" rows="3" placeholder="例：把 box1 放到 s3"></textarea>
+        <span asp-validation-for="Instruction" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <div class="small text-muted mb-1">範例指令（點一下帶入）：</div>
+        @foreach (var ex in examples)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary mb-1 example-btn">@ex</button>
+        }
+    </div>
+
+    @* 進階：LLM 無法使用時，可直接輸入 PDDL goal（不經過 LLM） *@
+    <div class="mb-3">
+        <a class="small" data-bs-toggle="collapse" href="#manualGoal">進階：手動輸入 PDDL Goal（略過 LLM）</a>
+        <div class="collapse mt-2" id="manualGoal">
+            <input asp-for="GoalPddl" class="form-control font-monospace" placeholder="例：(and (stored box1 s3) (stored pallet9 s4))" />
+            <div class="form-text">留空則由 LLM 自動轉譯。</div>
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary" id="submitBtn">送出規劃</button>
+    <a asp-action="Index" class="btn btn-secondary">返回列表</a>
+
+    <div id="waiting" class="alert alert-info mt-3 d-none">
+        <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+        規劃中：同步 oneM2M 狀態 → LLM 轉譯 Goal → Fast Downward 求解…（約 10~40 秒，請勿重新整理）
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        // 範例按鈕：帶入指令
+        $('.example-btn').on('click', function () { $('#Instruction').val($(this).text()).trigger('change'); });
+        // 送出後顯示等待提示、避免重複送出
+        $('#taskForm').on('submit', function () {
+            if ($(this).valid && !$(this).valid()) return;
+            $('#submitBtn').prop('disabled', true);
+            $('#waiting').removeClass('d-none');
+        });
+    </script>
+}

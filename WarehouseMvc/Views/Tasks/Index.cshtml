@@ -1,0 +1,47 @@
+﻿@model IEnumerable<WarehouseMvc.Models.DispatchTask>
+@{
+    ViewData["Title"] = "調度任務";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="mb-0">調度任務</h2>
+    <a asp-action="Create" class="btn btn-success">下達新任務</a>
+</div>
+<p class="text-muted">流程：自然語言指令 → LLM 轉譯 PDDL Goal → Fast Downward 求解 → 計畫；無解的任務會被攔截，不會下發任何指令。</p>
+
+<table class="table table-striped align-middle">
+    <thead>
+        <tr>
+            <th>#</th>
+            <th>@Html.DisplayNameFor(m => m.Instruction)</th>
+            <th>@Html.DisplayNameFor(m => m.GoalPddl)</th>
+            <th>@Html.DisplayNameFor(m => m.Status)</th>
+            <th>步數</th>
+            <th>@Html.DisplayNameFor(m => m.CreatedAt)</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @if (!Model.Any())
+        {
+            <tr><td colspan="7" class="text-center text-muted py-4">尚無任務，按右上角「下達新任務」開始</td></tr>
+        }
+        @foreach (var item in Model)
+        {
+            var latest = item.Plans.OrderByDescending(p => p.Attempt).FirstOrDefault();
+            <tr>
+                <td>@item.TaskId</td>
+                <td>@item.Instruction</td>
+                <td><code class="small">@(item.GoalPddl ?? "—")</code></td>
+                <td><span class="badge @TaskStatuses.Badge(item.Status)">@TaskStatuses.Label(item.Status)</span></td>
+                <td>@(latest?.IsSolvable == true ? latest.Steps.Count.ToString() : "—")</td>
+                <td class="small">@item.CreatedAt.ToString("MM/dd HH:mm:ss")</td>
+                <td class="text-end text-nowrap">
+                    <a asp-action="Details" asp-route-id="@item.TaskId" class="btn btn-sm btn-primary">查看</a>
+                    <a asp-action="Delete" asp-route-id="@item.TaskId" class="btn btn-sm btn-danger"
+                       onclick="return confirm('確定要刪除任務 #@item.TaskId 嗎？');">刪除</a>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

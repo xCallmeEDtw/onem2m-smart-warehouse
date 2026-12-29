@@ -1,0 +1,27 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# ACME CSE runtime data
+python/cse_in/*
+!python/cse_in/acme.ini
+python/cse_mn/*
+!python/cse_mn/acme.ini
+
+# Visual Studio / .NET
+.vs/
+bin/
+obj/
+*.user
+
+# SQL Server LocalDB files (rebuild with database/WarehouseDB.sql)
+*.mdf
+*.ldf
+
+# Reports, slides, videos and archives in the project root
+/*.zip
+/*.mp4
+/*.docx
+/*.pptx
+/*.pdf

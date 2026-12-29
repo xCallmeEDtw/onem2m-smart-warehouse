@@ -1,0 +1,48 @@
+﻿@model WarehouseMvc.Models.Cargo
+@{
+    ViewData["Title"] = "貨物編輯";
+    bool held = Model.HeldByDeviceId is not null;
+}
+
+<h2>貨物編輯</h2>
+
+<form asp-action="Edit" method="post" class="col-md-6">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    <input type="hidden" asp-for="CargoId" />
+    <div class="mb-3">
+        <label class="form-label">貨物代號</label>
+        <input class="form-control" value="@Model.CargoId" disabled />
+    </div>
+    <div class="mb-3">
+        <label asp-for="WeightClass" class="form-label"></label>
+        <select asp-for="WeightClass" asp-items="ViewBag.Weights" class="form-select"></select>
+        <span asp-validation-for="WeightClass" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Description" class="form-label"></label>
+        <input asp-for="Description" class="form-control" />
+        <span asp-validation-for="Description" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="CurrentNodeId" class="form-label"></label>
+        @if (held)
+        {
+            @* 搬運中：位置由系統控制，只顯示不可改 *@
+            <input type="hidden" asp-for="CurrentNodeId" />
+            <input class="form-control" value="搬運中（@Model.HeldByDeviceId）" disabled />
+        }
+        else
+        {
+            <select asp-for="CurrentNodeId" asp-items="ViewBag.Nodes" class="form-select"></select>
+        }
+        <span asp-validation-for="CurrentNodeId" class="text-danger"></span>
+    </div>
+
+    <button type="submit" class="btn btn-primary">修改</button>
+    <a asp-action="Index" class="btn btn-secondary">返回列表</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

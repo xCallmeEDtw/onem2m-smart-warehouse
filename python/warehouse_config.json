@@ -1,0 +1,50 @@
+{
+  "_comment": "Warehouse world definition shared by the device simulator (and later the MVC orchestrator). Node names are lowercase to avoid PDDL case collisions.",
+  "onem2m": {
+    "mn_url": "http://127.0.0.1:8081",
+    "mn_cse_id": "/id-mn",
+    "mn_cse_name": "cse-mn",
+    "admin": "CAdmin",
+    "rvi": "3"
+  },
+  "device_server": {
+    "host": "127.0.0.1",
+    "port": 9000
+  },
+  "nodes": [
+    { "id": "d",  "type": "dock",    "label": "進貨區",  "x": 0, "y": 1 },
+    { "id": "h1", "type": "hub",     "label": "轉運點1", "x": 1, "y": 1 },
+    { "id": "a1", "type": "aisle",   "label": "走道1",   "x": 2, "y": 1 },
+    { "id": "a2", "type": "aisle",   "label": "走道2",   "x": 3, "y": 1 },
+    { "id": "a3", "type": "aisle",   "label": "走道3",   "x": 4, "y": 1 },
+    { "id": "a4", "type": "aisle",   "label": "走道4",   "x": 5, "y": 1 },
+    { "id": "h2", "type": "hub",     "label": "轉運點2", "x": 6, "y": 1 },
+    { "id": "c",  "type": "charger", "label": "充電站",  "x": 7, "y": 1 },
+    { "id": "s1", "type": "slot",    "label": "儲位S1",  "x": 2, "y": 0 },
+    { "id": "s2", "type": "slot",    "label": "儲位S2",  "x": 3, "y": 0 },
+    { "id": "s3", "type": "slot",    "label": "儲位S3",  "x": 4, "y": 0 },
+    { "id": "s4", "type": "slot",    "label": "儲位S4",  "x": 5, "y": 0 }
+  ],
+  "edges": [
+    ["d", "h1"], ["h1", "a1"], ["a1", "a2"], ["a2", "a3"], ["a3", "a4"], ["a4", "h2"], ["h2", "c"],
+    ["a1", "s1"], ["a2", "s2"], ["a3", "s3"], ["a4", "s4"]
+  ],
+  "agvs": [
+    { "id": "heavy01", "ae": "AE_AGV_Heavy01", "originator": "CAGVHeavy01", "capability": "heavy", "start": "a2", "battery": 80 },
+    { "id": "light02", "ae": "AE_AGV_Light02", "originator": "CAGVLight02", "capability": "light", "start": "h1", "battery": 90 }
+  ],
+  "cargo": [
+    { "id": "box1",    "weight": "light", "at": "d" },
+    { "id": "box2",    "weight": "light", "at": "d" },
+    { "id": "pallet9", "weight": "heavy", "at": "d" },
+    { "id": "crate0",  "weight": "light", "at": "s1" }
+  ],
+  "camera": { "ae": "AE_Camera_ZoneA", "originator": "CCameraZoneA", "zone": "A" },
+  "dock":   { "ae": "AE_Cargo_Dock",   "originator": "CCargoDock",   "node": "d" },
+  "rules": {
+    "battery_low_threshold": 30,
+    "move_cost_empty": 2,
+    "move_cost_loaded": 4,
+    "step_delay_sec": 1.0
+  }
+}

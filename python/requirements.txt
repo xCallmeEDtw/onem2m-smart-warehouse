@@ -1,0 +1,15 @@
+# ---- oneM2M CSE (IN / MN) ----
+acmecse==2026.05.3
+
+# ---- virtual devices ----
+requests>=2.32
+fastapi>=0.115
+uvicorn[standard]>=0.30
+pygame-ce==2.5.8
+
+# ---- planner service (LLM+P) ----
+l2p==0.4.1
+unified-planning==1.3.0
+up-fast-downward
+up-pyperplan
+openai

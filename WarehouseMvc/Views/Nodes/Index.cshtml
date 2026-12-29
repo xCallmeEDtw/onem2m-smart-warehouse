@@ -1,0 +1,139 @@
+﻿@model IEnumerable<WarehouseMvc.Models.Node>
+@{
+    ViewData["Title"] = "節點管理";
+    var edges = (List<NodeEdge>)ViewBag.Edges;
+    var agvAt = (Dictionary<string, string>)ViewBag.AgvAt;
+    var cargoAt = (Dictionary<string, string>)ViewBag.CargoAt;
+    var pos = Model.ToDictionary(n => n.NodeId);
+    // 拓撲圖座標換算：一格 90px
+    const int cell = 90, pad = 45;
+    int w = (Model.Any() ? Model.Max(n => n.X) : 0) * cell + pad * 2;
+    int h = (Model.Any() ? Model.Max(n => n.Y) : 0) * cell + pad * 2;
+    string Fill(string type) => type switch
+    {
+        "dock" => "#0d6efd", "hub" => "#6c757d", "aisle" => "#adb5bd",
+        "slot" => "#198754", "charger" => "#fd7e14", _ => "#999"
+    };
+}
+
+<h2>節點管理</h2>
+<p class="text-muted">倉儲拓撲由「節點」與「連線」組成，規劃時會轉成 PDDL 的 <code>node</code> 物件與 <code>(connected ?a ?b)</code> 事實。</p>
+
+@* ---------- 拓撲預覽 ---------- *@
+<div class="card mb-4">
+    <div class="card-header">拓撲預覽</div>
+    <div class="card-body overflow-auto">
+        <svg width="@w" height="@h" style="font-family: sans-serif">
+            @foreach (var e in edges)
+            {
+                if (pos.TryGetValue(e.FromNodeId, out var a) && pos.TryGetValue(e.ToNodeId, out var b))
+                {
+                    <line x1="@(a.X * cell + pad)" y1="@(a.Y * cell + pad)"
+                          x2="@(b.X * cell + pad)" y2="@(b.Y * cell + pad)"
+                          stroke="#ced4da" stroke-width="6" />
+                }
+            }
+            @foreach (var n in Model)
+            {
+                int cx = n.X * cell + pad, cy = n.Y * cell + pad;
+                <g>
+                    <circle cx="@cx" cy="@cy" r="24" fill="@Fill(n.NodeType)"
+                            stroke="@(n.IsBlocked ? "#dc3545" : "white")" stroke-width="@(n.IsBlocked ? 5 : 2)" />
+                    <text x="@cx" y="@(cy + 5)" text-anchor="middle" fill="white" font-size="14" font-weight="bold">@n.NodeId</text>
+                    @* 不用 @if 包住 <text>（Razor 會把 <text> 當特殊標籤），改成永遠輸出、內容可為空 *@
+                    <text x="@cx" y="@(cy - 30)" text-anchor="middle" font-size="12" fill="#212529">@(agvAt.TryGetValue(n.NodeId, out var agv) ? "🚚 " + agv : "")</text>
+                    <text x="@cx" y="@(cy + 42)" text-anchor="middle" font-size="11" fill="#6f42c1">@(cargoAt.TryGetValue(n.NodeId, out var cg) ? "📦 " + cg : "")</text>
+                    <text x="@(cx + 20)" y="@(cy - 16)" font-size="16">@(n.IsBlocked ? "⛔" : "")</text>
+                </g>
+            }
+        </svg>
+        <div class="small text-muted mt-2">
+            <span class="badge" style="background:#0d6efd">dock 進貨區</span>
+            <span class="badge" style="background:#6c757d">hub 轉運點</span>
+            <span class="badge" style="background:#adb5bd">aisle 走道</span>
+            <span class="badge" style="background:#198754">slot 儲位</span>
+            <span class="badge" style="background:#fd7e14">charger 充電站</span>
+            ⛔ 有障礙
+        </div>
+    </div>
+</div>
+
+@* ---------- 節點列表 ---------- *@
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h4 class="mb-0">節點列表</h4>
+    <a asp-action="Create" class="btn btn-success">節點新增</a>
+</div>
+<table class="table table-striped align-middle">
+    <thead>
+        <tr>
+            <th>@Html.DisplayNameFor(m => m.NodeId)</th>
+            <th>@Html.DisplayNameFor(m => m.Label)</th>
+            <th>@Html.DisplayNameFor(m => m.NodeType)</th>
+            <th>座標 (X, Y)</th>
+            <th>@Html.DisplayNameFor(m => m.IsBlocked)</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in Model)
+        {
+            <tr>
+                <td><code>@item.NodeId</code></td>
+                <td>@item.Label</td>
+                <td><span class="badge" style="background:@Fill(item.NodeType)">@item.NodeType</span></td>
+                <td>(@item.X, @item.Y)</td>
+                <td>
+                    @if (item.IsBlocked)
+                    {
+                        <span class="badge bg-danger">障礙</span>
+                    }
+                    else
+                    {
+                        <span class="text-muted">—</span>
+                    }
+                </td>
+                <td class="text-end">
+                    <a asp-action="Edit" asp-route-id="@item.NodeId" class="btn btn-sm btn-primary">編輯</a>
+                    <a asp-action="Delete" asp-route-id="@item.NodeId" class="btn btn-sm btn-danger"
+                       onclick="return confirm('確定要刪除節點 @item.NodeId 嗎？相連的連線也會一起刪除。');">刪除</a>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@* ---------- 連線管理 ---------- *@
+<h4 class="mt-4">連線列表（共 @edges.Count 條）</h4>
+<form asp-action="AddEdge" method="post" class="row g-2 align-items-end mb-3">
+    <div class="col-auto">
+        <label class="form-label">節點 A</label>
+        <select name="fromNodeId" class="form-select">
+            @foreach (var n in Model.OrderBy(n => n.NodeId))
+            {
+                <option value="@n.NodeId">@n.NodeId（@n.Label）</option>
+            }
+        </select>
+    </div>
+    <div class="col-auto">
+        <label class="form-label">節點 B</label>
+        <select name="toNodeId" class="form-select">
+            @foreach (var n in Model.OrderBy(n => n.NodeId))
+            {
+                <option value="@n.NodeId">@n.NodeId（@n.Label）</option>
+            }
+        </select>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-outline-success">新增連線</button>
+    </div>
+</form>
+<div class="d-flex flex-wrap gap-2">
+    @foreach (var e in edges)
+    {
+        <span class="badge bg-light text-dark border p-2">
+            @e.FromNodeId — @e.ToNodeId
+            <a asp-action="DeleteEdge" asp-route-id="@e.EdgeId" class="text-danger ms-1 text-decoration-none"
+               onclick="return confirm('確定要刪除連線 @e.FromNodeId — @e.ToNodeId 嗎？');">✕</a>
+        </span>
+    }
+</div>

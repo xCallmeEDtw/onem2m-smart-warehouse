@@ -1,0 +1,116 @@
+﻿@using WarehouseMvc.Services
+@{
+    ViewData["Title"] = "系統狀態";
+    bool cseOnline = ViewBag.CseOnline;
+    var remotes = (List<string>)ViewBag.RemoteCses;
+    var planner = (PlannerHealth)ViewBag.Planner;
+    var devices = (List<Device>)ViewBag.Devices;
+    var tasks = (List<DispatchTask>)ViewBag.RecentTasks;
+    var events = (List<EventLog>)ViewBag.RecentEvents;
+    string Dot(bool ok) => ok ? "🟢" : "🔴";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="mb-0">系統狀態</h2>
+    <div>
+        <form asp-action="Sync" method="post" class="d-inline">
+            <button type="submit" class="btn btn-outline-primary">從 oneM2M 同步狀態</button>
+        </form>
+        <a asp-controller="Control" asp-action="Index" class="btn btn-outline-dark">控制台（即時地圖 / 手動控制 / 場景）</a>
+        <a asp-controller="Tasks" asp-action="Create" class="btn btn-success">下達新任務</a>
+    </div>
+</div>
+
+@* ---------- 各元件連線狀態 ---------- *@
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-header">oneM2M（ACME CSE）</div>
+            <div class="card-body small">
+                <div>@Dot(cseOnline) IN-CSE <code>/id-in</code> @(cseOnline ? "在線" : "離線")</div>
+                <div>@Dot(remotes.Any(r => r.Contains("id-mn"))) MN-CSE <code>/id-mn</code>
+                    @(remotes.Any(r => r.Contains("id-mn")) ? "已註冊到 IN-CSE" : "未註冊")</div>
+                @if (!cseOnline)
+                {
+                    <div class="text-danger mt-2">@ViewBag.CseMessage</div>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-header">規劃服務（l2p + Fast Downward）</div>
+            <div class="card-body small">
+                <div>@Dot(planner.Online) 規劃服務 @(planner.Online ? "在線" : "離線")</div>
+                <div>@Dot(planner.LlmReachable) LLM @(planner.LlmModel ?? "") @(planner.LlmReachable ? "可用" : "不可用")</div>
+                @if (!planner.Online || !planner.LlmReachable)
+                {
+                    <div class="text-danger mt-2">@planner.Message</div>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-header">資料庫（WarehouseDB）</div>
+            <div class="card-body small">
+                節點 @ViewBag.NodeCount ／ AGV @ViewBag.AgvCount ／ 貨物 @ViewBag.CargoCount ／ 任務 @ViewBag.TaskCount
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    @* ---------- 設備狀態 ---------- *@
+    <div class="col-lg-6">
+        <h5>設備狀態</h5>
+        <table class="table table-sm align-middle">
+            <thead><tr><th>設備</th><th>種類</th><th>位置</th><th>電量</th><th>狀態</th><th>最後回報</th></tr></thead>
+            <tbody>
+                @foreach (var d in devices)
+                {
+                    <tr>
+                        <td><code>@d.DeviceId</code></td>
+                        <td>@d.Kind</td>
+                        <td>@(d.CurrentNodeId ?? "—")</td>
+                        <td>@(d.Battery is int b ? $"{b}%" : "—")</td>
+                        <td><span class="badge @(d.Status == "offline" ? "bg-secondary" : d.Status == "busy" ? "bg-warning text-dark" : "bg-success")">@d.Status</span></td>
+                        <td class="small">@(d.LastSeen?.ToString("HH:mm:ss") ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @* ---------- 最近任務與事件 ---------- *@
+    <div class="col-lg-6">
+        <h5>最近任務</h5>
+        <ul class="list-group mb-3">
+            @if (!tasks.Any())
+            {
+                <li class="list-group-item text-muted small">尚無任務</li>
+            }
+            @foreach (var t in tasks)
+            {
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <a asp-controller="Tasks" asp-action="Details" asp-route-id="@t.TaskId">#@t.TaskId @t.Instruction</a>
+                    <span class="badge @TaskStatuses.Badge(t.Status)">@TaskStatuses.Label(t.Status)</span>
+                </li>
+            }
+        </ul>
+        <h5>最近事件</h5>
+        <ul class="list-group">
+            @if (!events.Any())
+            {
+                <li class="list-group-item text-muted small">尚無事件</li>
+            }
+            @foreach (var e in events)
+            {
+                <li class="list-group-item small">
+                    <span class="badge @(e.EventType == EventTypes.Intercept ? "bg-danger" : "bg-secondary")">@e.EventType</span>
+                    @e.CreatedAt.ToString("HH:mm:ss") — @e.Message
+                </li>
+            }
+        </ul>
+    </div>
+</div>

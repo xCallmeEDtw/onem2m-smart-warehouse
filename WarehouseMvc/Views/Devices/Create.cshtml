@@ -1,0 +1,29 @@
+﻿@model WarehouseMvc.Models.Device
+@{
+    ViewData["Title"] = "設備新增";
+}
+
+<h2>設備新增</h2>
+
+<form asp-action="Create" method="post" class="col-md-6">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    <div class="mb-3">
+        <label asp-for="DeviceId" class="form-label"></label>
+        <input asp-for="DeviceId" class="form-control" placeholder="例：light03" />
+        <span asp-validation-for="DeviceId" class="text-danger"></span>
+    </div>
+    <partial name="_DeviceFields" model="Model" />
+
+    <button type="submit" class="btn btn-primary">新增</button>
+    <a asp-action="Index" class="btn btn-secondary">返回列表</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        // 種類不是 AGV 時，隱藏載重與電量欄位
+        function toggleAgv() { $('.agv-only').toggle($('#kindSelect').val() === 'AGV'); }
+        $('#kindSelect').on('change', toggleAgv); toggleAgv();
+    </script>
+}

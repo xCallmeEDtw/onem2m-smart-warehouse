@@ -1,0 +1,50 @@
+﻿@model WarehouseMvc.Models.Node
+@{
+    ViewData["Title"] = "節點編輯";
+}
+
+<h2>節點編輯</h2>
+
+<form asp-action="Edit" method="post" class="col-md-6">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    @* 節點代號是主索引鍵、不開放修改，以 hidden 欄位把原值送回伺服器 *@
+    <input type="hidden" asp-for="NodeId" />
+    <div class="mb-3">
+        <label class="form-label">節點代號</label>
+        <input class="form-control" value="@Model.NodeId" disabled />
+    </div>
+    <div class="mb-3">
+        <label asp-for="Label" class="form-label"></label>
+        <input asp-for="Label" class="form-control" />
+        <span asp-validation-for="Label" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="NodeType" class="form-label"></label>
+        <select asp-for="NodeType" asp-items="@(new SelectList(Node.Types))" class="form-select"></select>
+        <span asp-validation-for="NodeType" class="text-danger"></span>
+    </div>
+    <div class="row">
+        <div class="col mb-3">
+            <label asp-for="X" class="form-label"></label>
+            <input asp-for="X" class="form-control" />
+            <span asp-validation-for="X" class="text-danger"></span>
+        </div>
+        <div class="col mb-3">
+            <label asp-for="Y" class="form-label"></label>
+            <input asp-for="Y" class="form-control" />
+            <span asp-validation-for="Y" class="text-danger"></span>
+        </div>
+    </div>
+    <div class="form-check mb-3">
+        <input asp-for="IsBlocked" class="form-check-input" />
+        <label asp-for="IsBlocked" class="form-check-label"></label>
+    </div>
+
+    <button type="submit" class="btn btn-primary">修改</button>
+    <a asp-action="Index" class="btn btn-secondary">返回列表</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
